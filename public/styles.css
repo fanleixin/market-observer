@@ -1,0 +1,541 @@
+/* 市场观察 — 纯静态样式，无外部资源 */
+:root{
+  --bg:#f6f6f4; --surface:#ffffff; --surface-2:#efeee9; --text:#1b1b18; --muted:#74736b;
+  --border:#e5e3dc; --accent:#ea580c; --accent-soft:#fdeede; --up:#07916f; --down:#e02b3c;
+  --hk:#9333ea; --us:#2563eb; --cn:#dc2626; --orange:#ea580c;
+  /* 日历圆点标记（2026-12-14）：3星红/2星黄/1星蓝/0星默认灰。
+     黄色取偏金黄保证白底可见；红/蓝与 A股红(--cn #dc2626)/美股蓝(--us #2563eb)色值不同，靠图例区分。 */
+  --star-3:#cc0000; --star-2:#c99300; --star-1:#0057e7; --star-0:#96938a;
+  /* 市场状态圆点：交易中绿/扩展时段琥珀/休市灰（状态语义，非涨跌） */
+  --status-live:#07916f; --status-extended:#b45309; --status-closed:#96938a;
+  --shadow:0 1px 3px rgba(0,0,0,.08); --radius:12px;
+  --topbar-h:52px; --marquee-h:51px; /* 跑马灯高：两行版式项高 50px + 底边框 1px */
+  --header-h:104px; /* #topbar 实测高度（标题栏 52 + 可见跑马灯 51 + 顶栏底边框 1），JS 同步，供切换条吸顶用 */
+}
+html[data-theme="dark"]{
+  --bg:#131311; --surface:#1e1e1b; --surface-2:#262622; --text:#eceade; --muted:#a9a79b;
+  --border:#35332b; --accent:#ea580c; --accent-soft:#33230f; --up:#07916f; --down:#e02b3c;
+  --star-3:#ff3b30; --star-2:#ffd60a; --star-1:#4d9fff; --star-0:#76736a;
+  --status-live:#2fbf8f; --status-extended:#f5a623; --status-closed:#8a877c;
+  --shadow:0 1px 3px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,select{font:inherit;color:inherit}
+h1{font-size:20px;font-weight:700;margin:0}
+h2{font-size:16px;font-weight:700;margin:0}
+h3{font-size:14px;font-weight:600;margin:0}
+.subtitle{font-size:14px;color:var(--muted)}
+.up{color:var(--up)} .down{color:var(--down)}
+.mkt-HK{color:var(--hk)} .mkt-US{color:var(--us)} .mkt-SH,.mkt-SZ{color:var(--cn)}
+/* overflow-x 必须用 clip 而非 hidden（2026-12-14 修切换行不吸顶）：hidden 会使
+ * overflow-y 计算为 auto，.app 变滚动容器，内部 .market-switch 的 sticky 被困在
+ * .app 滚动口内、随页面滚走；clip 同样裁横向溢出但不建滚动容器，sticky 恢复
+ * 相对视口吸顶。hidden 在前仅作不支持 clip 的旧浏览器兜底（横向不溢出优先）。 */
+.app{max-width:1280px;margin:0 auto;padding:16px 16px 72px;overflow-x:hidden;overflow-x:clip}
+.page-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
+.page-head .right{margin-left:auto;font-size:12px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:16px;min-width:0;transition:transform .15s ease,box-shadow .15s ease}
+.card:hover{transform:translateY(-2px)}
+.card-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.card-head .right{margin-left:auto;font-size:12px;color:var(--muted)}
+.muted{color:var(--muted)} .small{font-size:12px} .tiny{font-size:11px}
+.num{font-variant-numeric:tabular-nums;transition:color .3s ease}
+
+/* ---------- 顶栏 ---------- */
+#topbar{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--border);display:flex;flex-direction:column}
+.topbar-inner{order:2;width:100%;max-width:1280px;margin:0 auto;height:var(--topbar-h);display:flex;align-items:center;gap:14px;padding:0 16px}
+.brand{font-size:17px;font-weight:700;white-space:nowrap}
+.main-nav{display:flex;gap:18px;min-width:0}
+.main-nav a{padding:6px 2px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent;font-size:15px}
+.main-nav a.active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.clock{margin-left:auto;white-space:nowrap;font-size:13px;color:var(--text);text-align:right;line-height:1.25}
+.clock .clock-compact{display:none}
+.search-wrap{position:relative;flex:0 0 240px}
+.search-capsule{width:100%;height:34px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);padding:0 14px;font-size:13px;outline:none}
+.search-capsule:focus{border-color:var(--accent);background:var(--surface)}
+.search-results{position:absolute;top:40px;right:0;width:380px;max-width:92vw;max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);z-index:60}
+html[data-theme="dark"] .search-results{box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.search-group{padding:8px 0;border-bottom:1px solid var(--border)}
+.search-group:last-child{border-bottom:0}
+.search-group h4{margin:0;padding:4px 14px;font-size:12px;color:var(--muted);font-weight:600}
+.search-item{display:flex;justify-content:space-between;gap:10px;padding:7px 14px;cursor:pointer}
+.search-item:hover{background:var(--surface-2)}
+.search-item .s-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:8px;color:var(--text);flex:0 0 auto}
+.icon-btn:hover{background:var(--surface-2)}
+.icon-btn.active{color:var(--accent)}
+.auth-dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--down);border:1.5px solid var(--surface)}
+
+/* ---------- 跑马灯 ---------- */
+/* 2026-12-11 布局：跑马灯在标题栏上方（#topbar 为纵向 flex，order 调换）。
+ * 2026-12-11 修回归：向下滚动只折叠跑马灯本身（max-height -> 0），标题栏
+ * 始终 sticky 可见；旧的 #topbar.hidden-bar 整体 translateY 会把标题栏一起藏掉。
+ * 2026-12-14 改版（需求截图）：每项两行文字 + 右侧当日分时迷你线，
+ * 项高 50px、跑马灯总高 51px（含底边框）；迷你线槽位固定 72px 宽，
+ * 线后到填入不改变轨道宽度，滚动不跳；悬停/聚焦浅底高亮。 */
+.marquee{order:1;width:100%;max-height:var(--marquee-h);overflow:hidden;border-bottom:1px solid var(--border);background:var(--surface);transition:max-height .25s ease,border-color .25s ease}
+#topbar.marquee-hidden .marquee{max-height:0;border-bottom-color:transparent}
+.marquee-track{display:flex;width:max-content;animation:marquee 55s linear infinite}
+.marquee:hover .marquee-track,.marquee:active .marquee-track,.marquee:focus-within .marquee-track{animation-play-state:paused}
+@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.mq-item{display:flex;align-items:center;gap:12px;height:50px;padding:7px 18px;white-space:nowrap;cursor:pointer;border-right:1px solid var(--border)}
+.mq-item:hover,.mq-item:focus-visible{background:var(--surface-2)}
+.mq-text{display:flex;flex-direction:column;gap:1px;line-height:1.3}
+.mq-top{display:flex;align-items:baseline;gap:6px}
+.mq-mkt{font-size:12px;font-weight:700;letter-spacing:.02em}
+.mq-item .mq-name{font-size:13px;color:var(--muted)}
+.mq-bottom{display:flex;align-items:baseline;gap:7px;min-height:17px}
+.mq-item .mq-price{font-weight:600;font-size:13px}
+.mq-item .mq-chg{font-size:12px}
+.mq-spark{flex:0 0 72px;width:72px;height:36px;display:flex;align-items:center}
+.mq-spark svg{display:block;width:72px;height:36px}
+
+/* ---------- 通用 ---------- */
+.chip{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);font-size:13px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+.chip:hover{border-color:var(--accent)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;line-height:1.6;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.tag.key{background:#fef3c7;color:#92400e}
+html[data-theme="dark"] .tag.key{background:#451a03;color:#fbbf24}
+.badge-up{color:var(--up)} .badge-down{color:var(--down)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface);font-size:14px;transition:opacity .15s,background .15s}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.orange{background:var(--orange);border-color:var(--orange);color:#fff;width:100%;padding:12px;font-size:15px;font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.danger{color:var(--down);border-color:var(--down)}
+.auth-hint{padding:18px;border:1px dashed var(--border);border-radius:10px;color:var(--muted);text-align:center}
+.auth-hint a{color:var(--accent)}
+.err{padding:12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:8px;font-size:13px}
+html[data-theme="dark"] .err{background:#3f1d1d;border-color:#7f1d1d;color:#fca5a5}
+.note{font-size:12px;color:var(--muted)}
+/* ---------- 动效：视图切换 220ms / 列表交错 30ms / 骨架 shimmer ---------- */
+@keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.app.view-enter{animation:viewIn .22s ease}
+@keyframes listIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.stagger-in{animation:listIn .25s ease both;animation-delay:calc(var(--i,0)*30ms)}
+.skel-bar{height:52px;border-radius:8px;margin-bottom:10px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:skel-shimmer 1.2s linear infinite}
+@keyframes skel-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+/* 热度排行骨架：分类药丸 + 行结构（名称/走势/价格三段，与 .hot-row 同尺寸），复用 skel-shimmer */
+.skel-pill{display:inline-block;width:84px;height:26px;border-radius:999px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:skel-shimmer 1.2s linear infinite}
+.hot-skel{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border)}
+.hot-skel i{display:block;border-radius:4px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:skel-shimmer 1.2s linear infinite}
+.hot-skel .a{flex:0 0 128px;height:13px}
+.hot-skel .b{flex:1;min-width:60px;height:34px}
+.hot-skel .c{flex:0 0 86px;height:13px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.scroll-box{overflow-y:auto;scrollbar-width:thin}
+.sticky-date{position:sticky;top:0;background:var(--surface);z-index:5;padding:8px 0;border-bottom:1px solid var(--border)}
+/* 统一细滚动条（2026-12-11）：可见、与主题一致；覆盖全部纵向/横向滚动区 */
+.scroll-box,.hot-list,.timeline,.cal-scroll,.event-list,.tab-scroll,.map-cards-row,.search-results,#wlFilters,.watch-scroll,.list-scroll{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+/* 内部滚动容器滚到头/底不把滚动链传给外层页面（2026-12-14 真机复核） */
+.scroll-box,.hot-list,.timeline,.cal-scroll,.event-list,.tab-scroll,.map-cards-row,.search-results,#wlFilters,.watch-scroll,.list-scroll{overscroll-behavior:contain}
+.scroll-box::-webkit-scrollbar,.hot-list::-webkit-scrollbar,.timeline::-webkit-scrollbar,.cal-scroll::-webkit-scrollbar,.event-list::-webkit-scrollbar,.tab-scroll::-webkit-scrollbar,.map-cards-row::-webkit-scrollbar,.search-results::-webkit-scrollbar,#wlFilters::-webkit-scrollbar,.watch-scroll::-webkit-scrollbar,.list-scroll::-webkit-scrollbar{width:6px;height:6px}
+.scroll-box::-webkit-scrollbar-track,.hot-list::-webkit-scrollbar-track,.timeline::-webkit-scrollbar-track,.cal-scroll::-webkit-scrollbar-track,.event-list::-webkit-scrollbar-track,.tab-scroll::-webkit-scrollbar-track,.map-cards-row::-webkit-scrollbar-track,.search-results::-webkit-scrollbar-track,#wlFilters::-webkit-scrollbar-track,.watch-scroll::-webkit-scrollbar-track,.list-scroll::-webkit-scrollbar-track{background:transparent}
+.scroll-box::-webkit-scrollbar-thumb,.hot-list::-webkit-scrollbar-thumb,.timeline::-webkit-scrollbar-thumb,.cal-scroll::-webkit-scrollbar-thumb,.event-list::-webkit-scrollbar-thumb,.tab-scroll::-webkit-scrollbar-thumb,.map-cards-row::-webkit-scrollbar-thumb,.search-results::-webkit-scrollbar-thumb,#wlFilters::-webkit-scrollbar-thumb,.watch-scroll::-webkit-scrollbar-thumb,.list-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.scroll-box::-webkit-scrollbar-thumb:hover,.hot-list::-webkit-scrollbar-thumb:hover,.timeline::-webkit-scrollbar-thumb:hover,.cal-scroll::-webkit-scrollbar-thumb:hover,.event-list::-webkit-scrollbar-thumb:hover,.tab-scroll::-webkit-scrollbar-thumb:hover,.map-cards-row::-webkit-scrollbar-thumb:hover,.search-results::-webkit-scrollbar-thumb:hover,#wlFilters::-webkit-scrollbar-thumb:hover,.watch-scroll::-webkit-scrollbar-thumb:hover,.list-scroll::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+
+/* ---------- 全球市场 ---------- */
+.map-wrap{position:relative;aspect-ratio:94/42;border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.map-cards-row[hidden]{display:none}
+/* 超窄屏降级行：平时由 hidden 属性隐藏；loadMapSection 只在容器宽 <480px 时才
+ * 显示。样式故意不放在视口媒体查询里——容器宽比视口宽小 56–64px，媒体查询
+ * 的断点会对不上（实测 480px 视口曾因此重叠）。2026-12-11 地图已无引线。 */
+.map-cards-row{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 4px;scrollbar-width:thin}
+.map-cards-row .map-card{position:static;flex:0 0 auto}
+.map-wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.map-legend{position:absolute;top:10px;right:12px;font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:3px 8px;z-index:3}
+.map-card{position:absolute;z-index:2;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:8px 10px;width:120px;cursor:pointer;text-align:left;transition:transform .15s ease,box-shadow .15s ease}
+.map-card.up{border:1.5px solid #07916f;background:rgba(7,145,111,.08)}
+.map-card.down{border:1.5px solid #e02b3c;background:rgba(224,43,60,.08)}
+.map-card:hover{transform:translateY(-2px)}
+.map-card .mc-name{font-size:12px;color:var(--muted)}
+.map-card .mc-price{font-size:18px;font-weight:700}
+.map-card .mc-chg{font-size:13px}
+.map-card-skeleton{pointer-events:none;cursor:default}
+.map-card-skeleton:hover{transform:none}
+.mc-skel-line{height:15px;border-radius:4px;background:var(--surface-2);margin-top:7px;animation:skel-pulse 1.2s ease-in-out infinite}
+.mc-skel-line.short{height:12px;margin-top:6px}
+@keyframes skel-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+/* 市场状态条（2026-12-14）：合并进地图卡片底部，单行紧凑条，窄屏优雅换行 */
+.status-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:13px;line-height:1.5}
+.status-strip[hidden]{display:none}
+.status-label{font-weight:600;color:var(--muted);white-space:nowrap}
+.status-item{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;max-width:100%}
+.status-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--status-closed)}
+.status-dot.is-live{background:var(--status-live)}
+.status-dot.is-extended{background:var(--status-extended)}
+.status-dot.is-closed{background:var(--status-closed)}
+.status-item .st-name{font-weight:600}
+.status-item .st-val{color:var(--muted)}
+.status-item .st-time{color:var(--muted)}
+/* 市场温度（2026-12-14）：卡头左标题右说明；A股/港股子卡并排，窄屏堆叠 */
+#tempCard .card-head{align-items:baseline}
+#tempCard .subtitle{margin-left:auto;font-size:13px;text-align:right}
+.gauge-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.gauge-box{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;padding:16px 18px;min-width:0;background:var(--surface)}
+.gauge-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.gauge-title{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.gauge-title h3{font-size:15px;font-weight:700}
+.gauge-desc{font-size:13px;color:var(--muted)}
+.gauge-spark{flex:0 0 auto;text-align:right}
+.gauge-spark svg{display:block;width:120px;height:34px}
+.gauge-spark-label{font-size:11px;color:var(--muted);margin-top:2px}
+.gauge-main{text-align:center}
+.gauge-main svg{max-width:100%;height:auto}
+.gauge-val{font-size:34px;font-weight:700;line-height:1.2}
+.gauge-val-max{font-size:13px;font-weight:400;color:var(--muted)}
+.gauge-val-word{font-size:15px;font-weight:600}
+.gauge-bars{display:grid;gap:9px;margin-top:14px;margin-bottom:14px}
+.temp-bar-row{display:flex;align-items:center;gap:10px;font-size:13px}
+.temp-bar-label{flex:0 0 28px;color:var(--muted)}
+.temp-bar-track{flex:1;min-width:0;height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.temp-bar-fill{display:block;height:100%;border-radius:999px}
+.temp-bar-val{flex:0 0 28px;text-align:right}
+.gauge-updated{margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.market-switch{position:sticky;top:var(--header-h,calc(var(--topbar-h) + var(--marquee-h)));z-index:40;background:var(--bg);padding:8px 0;margin-bottom:16px}
+.market-switch .chip{padding:7px 20px;font-size:14px}
+.idx-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:12px}
+/* 指数卡左右布局（2026-12-14）：左侧名称/价格/涨跌/日内区间，右侧全天
+ * 分时趋势图约占卡宽 48%、高度与文字块齐平；min-height 与骨架同为 124px，
+ * 三卡等高、切换不跳版。无分时数据时趋势区不渲染，文字占满整卡。 */
+.idx-card{display:flex;align-items:stretch;gap:12px;min-height:124px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;text-align:left;transition:transform .15s ease}
+.ic-main{flex:1 1 auto;min-width:0}
+.ic-trend{flex:0 0 48%;min-width:0;display:flex}
+.ic-trend svg{display:block;width:100%;height:100%}
+.ic-trend-skel{border-radius:8px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:skel-shimmer 1.2s linear infinite}
+.idx-card:hover{transform:translateY(-2px)}
+/* 市场切换过渡（2026-12-14）：新市场数据到手即绘，容器 200ms 淡入+4px 上移，
+ * 克制不拖感知；骨架与真卡同高防跳动。prefers-reduced-motion 见文件末尾。 */
+@keyframes marketIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.market-enter{animation:marketIn .2s ease both}
+.skel-line{display:block;height:13px;border-radius:4px;margin-top:10px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:skel-shimmer 1.2s linear infinite}
+.skel-line.w60{width:60%} .skel-line.w40{width:40%}
+.idx-skel{min-height:124px;cursor:default}
+.idx-skel:hover{transform:none}
+.theme-skel{min-height:86px;cursor:default}
+.theme-skel:hover{transform:none}
+.theme-skel .skel-line:first-child{margin-top:2px}
+.idx-card .ic-name{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idx-card .ic-price{font-size:24px;font-weight:700;margin:2px 0 0;white-space:nowrap}
+.idx-card .ic-range{font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.dual .card{display:flex;flex-direction:column}
+/* 并排卡等高下端对齐（2026-12-14 截图：热度卡下端高于异动卡）：
+ * 行高由视口钳制，两卡同高；列表区 flex 撑满剩余高度内部滚动（热度
+ * 只有 4 条时列表区拉长补齐、不留卡内空白块），异动汇总条钉卡底。
+ * 推翻 2026-12-11 #hotCard align-self:start 收缩口径。窄屏堆叠恢复
+ * 自然高度（见 1024px 媒体查询）。 */
+.dual .card{height:clamp(480px,calc(100vh - var(--header-h,104px) - 160px),640px)}
+.dual .hot-list{flex:1 1 auto;min-height:0;max-height:none}
+.hot-list{overflow-y:auto;max-height:480px;min-height:120px;scrollbar-width:thin}
+.hot-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border);cursor:pointer}
+.hot-row:last-child{border-bottom:0}
+.hot-row:hover{background:var(--surface-2)}
+.hot-row .hr-rank{flex:0 0 22px;font-size:12px;color:var(--muted);text-align:center}
+.hot-row .hr-rank.top{color:var(--accent);font-weight:700}
+.hot-row .hr-name{min-width:0;flex:0 0 128px}
+.hot-row .hr-name .n{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hot-row .hr-name .c{font-size:11px;color:var(--muted)}
+.hot-row .hr-name .c.mkt-HK{color:var(--hk)} .hot-row .hr-name .c.mkt-US{color:var(--us)} .hot-row .hr-name .c.mkt-SH,.hot-row .hr-name .c.mkt-SZ{color:var(--cn)}
+.hot-row .hr-spark{flex:1;min-width:60px;height:34px}
+.hot-row .hr-price{text-align:right;flex:0 0 86px}
+.hot-row .hr-price .p{font-weight:600;font-size:13px}
+.hot-row .hr-price .r{font-size:12px}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap}
+.subtab{padding:4px 11px;border-radius:999px;font-size:12px;border:1px solid var(--border);cursor:pointer}
+.subtab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mover-row{padding:10px 2px;border-bottom:1px solid var(--border)}
+.mover-row:last-child{border-bottom:0}
+.mover-row .mv-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.mover-row .mv-reason{font-size:12px;color:var(--muted);margin-top:2px}
+.mover-row .mv-news{font-size:12px;margin-top:2px}
+.mover-row .mv-news a{color:var(--accent)}
+.mover-summary{margin-top:10px;flex:0 0 auto;padding:9px 12px;background:var(--surface-2);border-radius:8px;font-size:12px;color:var(--muted)}
+.theme-card{padding:12px 14px}
+/* 主题篮子同行等高下端对齐（2026-12-14 并排卡对齐口径，推翻此前
+ * align-items:start 收缩）；个股页估值数据卡仍收缩防大块内空白。 */
+#themeGrid{align-items:stretch}
+.theme-card .th-name{font-weight:600;font-size:14px}
+.theme-card .th-meta{font-size:12px;color:var(--muted)}
+
+/* ---------- 底部快讯横幅 ---------- */
+/* 2026-12-11：滚动文字装进独立的 .flash-banner-viewport（flex:1 + overflow:hidden），
+ * 再也画不到标签上方；标签自身 flex-shrink:0、实底、z-index 兜底、右侧有分隔线。 */
+.flash-banner{position:fixed;left:0;right:0;bottom:0;z-index:45;height:28px;background:var(--surface);color:var(--text);border-top:1px solid var(--border);display:flex;align-items:center;overflow:hidden;font-size:12px}
+html[data-theme="dark"] .flash-banner{background:#000;color:#f9fafb;border-top:1px solid var(--border)}
+.flash-banner-label{flex:0 0 auto;flex-shrink:0;position:relative;z-index:2;background:var(--down);color:#fff;padding:0 10px;height:28px;line-height:28px;font-weight:700;border-right:1px solid rgba(255,255,255,.45)}
+.flash-banner-viewport{flex:1 1 auto;min-width:0;overflow:hidden;display:flex;align-items:center;height:28px}
+.flash-banner-track{flex:0 0 auto;display:flex;width:max-content;animation:marquee 60s linear infinite;white-space:nowrap}
+.flash-banner:hover .flash-banner-track{animation-play-state:paused}
+.flash-banner-track span{padding:0 28px;cursor:pointer}
+.flash-banner-track span:hover{text-decoration:underline}
+
+/* ---------- 快讯 / 资讯 ---------- */
+.flash-highlight{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+.flash-hl{background:#fff7ed;border:1px solid #fed7aa;border-radius:var(--radius);padding:14px;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s ease,box-shadow .15s ease}
+.flash-hl:hover{transform:translateY(-2px)}
+html[data-theme="dark"] .flash-hl{background:#2b1d10;border-color:#4d3319}
+.flash-hl .fh-title{font-weight:600;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.flash-hl .fh-desc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px}
+.flash-hl .fh-meta{font-size:12px;color:var(--muted);margin-top:8px}
+.timeline{height:800px;overflow-y:auto;scrollbar-width:thin}
+.tl-item{display:flex;gap:14px;padding:0 4px;height:80px;align-items:flex-start;border-bottom:1px solid var(--border)}
+.tl-item .tl-time{flex:0 0 52px;padding-top:14px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tl-item .tl-body{padding-top:12px;min-width:0}
+.tl-item .tl-title{font-size:14px;cursor:pointer;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tl-item .tl-title:hover{color:var(--accent)}
+.tl-item .tl-meta{font-size:12px;color:var(--muted);margin-top:3px}
+
+/* ---------- 财经日历（格子 + 详情） ---------- */
+/* 星级圆点标记：8px 实心正圆，颜色=星级重要程度（变量驱动，深色提亮） */
+.cal-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--star-0)}
+.cal-dot.star-3{background:var(--star-3)}
+.cal-dot.star-2{background:var(--star-2)}
+.cal-dot.star-1{background:var(--star-1)}
+.cal-dot.star-0{background:var(--star-0)}
+.cal-legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:10px}
+.cal-legend-item{display:inline-flex;align-items:center;gap:5px}
+.cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.cal-week span{text-align:center;font-size:12px;color:var(--muted);padding:2px 0}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-cell{display:flex;flex-direction:column;gap:5px;min-width:0;min-height:118px;padding:8px;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:10px;transition:border-color .15s ease,background .15s ease}
+.cal-grid.range-30d .cal-cell{min-height:104px}
+button.cal-cell{width:100%;cursor:pointer}
+button.cal-cell:hover{border-color:var(--accent);background:var(--surface-2)}
+button.cal-cell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.cal-cell.selected{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent)}
+.cal-cell.blank{background:transparent;border-color:transparent}
+.cal-cell.muted{background:transparent;color:var(--muted);opacity:.55}
+.cal-cell-head{display:flex;align-items:center;gap:6px;min-width:0}
+.cal-month{font-size:11px;color:var(--muted)}
+.cal-day{font-size:15px;font-weight:600;line-height:1.2}
+.cal-cell.today .cal-day{color:var(--accent);font-weight:700}
+.cal-today-tag{font-size:10px;line-height:1.5;padding:0 5px;border-radius:999px;background:var(--accent);color:#fff;white-space:nowrap}
+.cal-count{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap}
+.cal-items{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-item{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;line-height:1.35}
+.cal-item-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cal-more{font-size:11px;color:var(--muted)}
+.cal-dots{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.cal-detail{margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+.cal-detail-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:4px}
+.cal-star-sum{display:inline-flex;gap:12px;font-size:12px;color:var(--muted)}
+.cal-msg{margin-top:12px}
+.cal-msg:empty{margin-top:0}
+.cal-scroll{max-height:560px;overflow-y:auto;scrollbar-width:thin}
+.cal-row{display:flex;gap:12px;padding:12px 2px;border-bottom:1px solid var(--border);align-items:flex-start}
+.cal-row:last-child{border-bottom:0}
+.cal-row .cal-type{flex:0 0 auto;margin-top:2px}
+.cal-row .cal-time{font-size:13px;color:var(--muted)}
+.cal-row .cal-right{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.cal-row .cal-main{flex:1;min-width:0}
+.cal-row .cal-title{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.cal-row .cal-title a:hover{color:var(--accent)}
+.cal-row .cal-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.cal-kv{display:grid;gap:8px;margin-top:8px;font-size:12px} /* 列数由 JS 按非空盒子数内联设置 */
+.cal-kv .kv-cell{background:var(--surface-2);border-radius:6px;padding:6px 9px;min-width:0}
+.cal-kv .kv-cell .k{color:var(--muted)}
+.cal-kv .kv-cell .v{font-weight:600;overflow-wrap:anywhere}
+@media (max-width:900px){
+  .cal-cell{min-height:104px;padding:6px}
+  .cal-grid.range-30d .cal-cell{min-height:96px}
+  .cal-day{font-size:13px}
+  .cal-item{font-size:11px}
+}
+@media (max-width:600px){
+  .cal-week,.cal-grid{gap:4px}
+  .cal-cell{min-height:64px;padding:5px;border-radius:8px;gap:3px}
+  .cal-grid.range-30d .cal-cell{min-height:64px}
+  .cal-day{font-size:13px}
+  .cal-count{font-size:10px}
+  .cal-today-tag{font-size:9px;padding:0 4px}
+  .cal-row{gap:8px}
+  .cal-kv{grid-template-columns:repeat(auto-fit,minmax(84px,1fr)) !important} /* 窄屏 kv 盒子换行 */
+}
+
+/* ---------- 自选 ---------- */
+.watch-layout{display:grid;grid-template-columns:1fr 340px;gap:16px;align-items:stretch;height:clamp(480px,calc(100vh - var(--header-h,104px) - 96px),820px)}
+/* 自选列表+关键事件等高下端对齐（2026-12-14 截图：右卡低很多）：
+ * 整行定高（视口钳制、不拉长页面），两卡 flex 纵向，列表区 flex 撑满
+ * 剩余高度内部滚动，“共 X 只”页脚钉左卡底。窄屏堆叠恢复自然高度。 */
+.watch-layout>.card{display:flex;flex-direction:column;min-height:0}
+#wlBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#wlNote{flex:0 0 auto}
+/* 2026-12-11：筛选标签改小、单行横向滚动（不再两行换行占位）；刷新按钮同款小药丸，常驻可见 */
+#wlFilters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;min-width:0;gap:6px;padding-bottom:2px}
+#wlFilters .chip{flex:0 0 auto;font-size:13px;padding:4px 11px}
+#wlRefresh{flex:0 0 auto;padding:4px 12px;font-size:13px;border-radius:999px}
+/* 自选列表容器内滚动（2026-12-14：“不要一个列表列很长需要上下
+ * 翻网页查看”）：约 78 行只在容器内上下滚，表头吸顶；桌面端 flex 撑满
+ * 等高行剩余高度（筛选后行数变少不塌陷、页脚钉底不跳），窄屏堆叠时
+ * 恢复视口钳制固定高度（1024/768px 媒体查询）。 */
+.watch-scroll{overflow-y:auto;flex:1 1 auto;min-height:0;scrollbar-width:thin;overscroll-behavior:contain}
+.watch-table{width:100%;border-collapse:collapse}
+.watch-table thead th{position:sticky;top:0;background:var(--surface);z-index:2;box-shadow:inset 0 -1px 0 var(--border)}
+/* 通用长表滚动区（逐笔/同行/行业估值表）：限高内滚 + 表头吸顶 */
+.list-scroll{overflow-y:auto;max-height:340px;scrollbar-width:thin;overscroll-behavior:contain}
+.list-scroll .trades-table thead th{position:sticky;top:0;background:var(--surface);z-index:2;box-shadow:inset 0 -1px 0 var(--border)}
+.watch-table th{font-size:12px;color:var(--muted);text-align:left;padding:8px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+.watch-table th.sortable{cursor:pointer}
+.watch-table th.sortable:hover{color:var(--text)}
+.watch-table td{padding:10px 6px;border-bottom:1px solid var(--border);vertical-align:middle}
+.watch-table tbody tr{cursor:pointer}
+.watch-table tbody tr:hover{background:var(--surface-2)}
+.watch-table tbody tr.selected{background:var(--accent-soft)}
+.watch-table .w-name{font-weight:600;font-size:13px}
+.watch-table .w-code{font-size:11px;color:var(--muted)}
+.watch-table .w-price{font-weight:600}
+.chg-block{display:inline-block;min-width:64px;text-align:center;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;color:#fff}
+.chg-block.up{background:var(--up)} .chg-block.down{background:var(--down)} .chg-block.flat{background:var(--muted)}
+.go-arrow{color:var(--muted);font-size:18px}
+.event-list{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.ev-item{padding:9px 2px;border-bottom:1px solid var(--border);cursor:pointer}
+.ev-item .ev-title{font-size:13px}
+.ev-item .ev-title:hover{color:var(--accent)}
+.ev-item .ev-meta{font-size:11px;color:var(--muted);margin-top:2px}
+
+/* ---------- 个股 ---------- */
+.back-row{display:flex;align-items:center;gap:12px;margin-bottom:10px;font-size:13px;color:var(--muted)}
+.back-row a:hover{color:var(--accent)}
+.stock-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.stock-price-big{font-size:36px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.stock-chg{font-size:15px;font-weight:600}
+.intro{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.intro.open{-webkit-line-clamp:unset;display:block}
+.chart-wrap{position:relative}
+.chart-wrap svg{display:block;width:100%;height:auto}
+/* 图例改文档流内联块（2026-12-14）：原 absolute 左上角会遮挡分时图最高价轴标签 */
+.chart-legend{display:inline-block;margin:0 0 6px;font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:2px 8px;pointer-events:none}
+.flow-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+.flow-stat{background:var(--surface-2);border-radius:8px;padding:12px;text-align:center}
+.flow-stat .fs-label{font-size:12px;color:var(--muted)}
+.flow-stat .fs-val{font-size:17px;font-weight:700;margin-top:2px}
+.dist-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:6px 0 2px}
+.dist-bar div{height:100%}
+.dist-legend{display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.trades-table{width:100%;border-collapse:collapse;font-size:13px}
+.trades-table th,.trades-table td{padding:7px 6px;border-bottom:1px solid var(--border);text-align:right}
+.trades-table th:first-child,.trades-table td:first-child{text-align:left}
+.data-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.data-card h3{margin-bottom:8px}
+/* 估值与盈利卡内容少时不被三列网格等高撑高，高度随内容收缩 */
+.data-card-shrink{align-self:start}
+.kv-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px}
+.kv-row:last-child{border-bottom:0}
+.kv-row .k{color:var(--muted)}
+.kv-row .v{font-weight:600;text-align:right}
+/* tab 内容区无数据时整卡隐藏，不留空白圆角条（renderStockTab 置 hidden） */
+#stockTabBody[hidden]{display:none}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:14px}
+.tabs button{padding:8px 13px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.tab-scroll{max-height:560px;overflow-y:auto;scrollbar-width:thin}
+.news-item{padding:11px 2px;border-bottom:1px solid var(--border);cursor:pointer}
+.news-item .ni-title{font-size:14px}
+.news-item .ni-title:hover{color:var(--accent)}
+.news-item .ni-meta{font-size:12px;color:var(--muted);margin-top:3px}
+.rating-bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0}
+.rating-bar .rb-label{flex:0 0 44px}
+.rating-bar .rb-track{flex:1;height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden}
+.rating-bar .rb-fill{height:100%;background:var(--accent)}
+.rating-bar .rb-num{flex:0 0 30px;text-align:right}
+.range-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+/* 区间卡只剩一张时占满整行宽（内联 1fr 与此一致） */
+.range-cards-single{grid-template-columns:1fr}
+.range-card{background:var(--surface-2);border-radius:8px;padding:12px}
+.range-card .rc-name{font-size:12px;color:var(--muted)}
+.range-card .rc-val{font-size:16px;font-weight:700;margin-top:2px}
+.range-card .rc-range{font-size:11px;color:var(--muted)}
+.range-card .rc-bar{position:relative;height:6px;background:var(--border);border-radius:3px;margin-top:8px}
+.range-card .rc-bar i{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%)}
+.range-card .rc-bar i.out{background:var(--surface-2);border:2px solid var(--accent);box-sizing:border-box}
+.week-row{display:flex;justify-content:space-between;gap:10px;padding:8px 2px;border-bottom:1px solid var(--border);font-size:13px}
+
+/* ---------- 设置 ---------- */
+.settings-wrap{max-width:880px;margin:0 auto}
+.theme-options{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.theme-opt{border:1px solid var(--border);border-radius:10px;padding:14px;cursor:pointer;text-align:left;transition:border-color .15s}
+.theme-opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.theme-opt .to-name{font-weight:600}
+.theme-opt .to-desc{font-size:12px;color:var(--muted);margin-top:4px}
+.theme-opt .to-preview{height:44px;border-radius:6px;margin-top:10px;border:1px solid var(--border)}
+.to-preview.light{background:#fff}
+.to-preview.dark{background:#1e1e1b}
+.to-preview.system{background:linear-gradient(90deg,#fff 50%,#1e1e1b 50%)}
+.field{margin:12px 0}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+.field input{width:100%;height:38px;border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:0 12px;font-size:14px;outline:none}
+.field input:focus{border-color:var(--accent)}
+details.advanced{margin-top:14px;border:1px solid var(--border);border-radius:8px;padding:10px 14px}
+details.advanced summary{cursor:pointer;font-size:14px;font-weight:600}
+.steps{font-size:13px;color:var(--muted);margin:10px 0}
+.steps li{margin:4px 0}
+ol.explain{font-size:13px;color:var(--muted);padding-left:20px}
+ol.explain li{margin:6px 0}
+ol.explain a{color:var(--accent)}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:1024px){
+  .watch-layout{grid-template-columns:1fr;height:auto}
+  .watch-layout>.card{display:block}
+  #wlBody{display:block}
+  .watch-scroll{flex:none;height:clamp(320px,calc(100vh - var(--header-h) - 196px),76vh)}
+  .event-list{flex:none;height:520px}
+  .dual{grid-template-columns:1fr}
+  .dual .card{height:auto}
+  .dual .hot-list{flex:none;max-height:480px}
+  .gauge-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:768px){
+  .watch-scroll{height:clamp(300px,calc(100vh - var(--header-h) - 210px),72vh);height:clamp(300px,calc(100dvh - var(--header-h) - 210px),72dvh)}
+  .topbar-inner{flex-wrap:wrap;height:auto;padding:8px 12px;gap:8px}
+  .brand{order:1}
+  .clock{order:2;margin-left:auto}
+  .clock .clock-full{display:none}
+  .clock .clock-compact{display:block;font-size:12px;line-height:1.2}
+  .search-wrap{order:3;flex:1 1 100%}
+  .icon-btn{order:4}
+  .main-nav{order:5;flex:1 1 100%;justify-content:space-between;gap:0}
+  .main-nav a{flex:1;text-align:center}
+  /* 2026-12-11：手机端切换条吸顶顶距也用实测 --header-h（标题栏换行两行时仍贴底边），不再写死 top:0 */
+  .idx-cards{grid-template-columns:1fr}
+  .flash-highlight{grid-template-columns:1fr}
+  .gauge-grid{grid-template-columns:1fr}
+  .grid-3,.data-grid{grid-template-columns:1fr}
+  .grid-2{grid-template-columns:1fr}
+  .status-strip{gap:5px 14px;font-size:12.5px}
+  .map-wrap{aspect-ratio:94/52}
+  .map-card{width:112px;padding:6px 8px}
+  .range-cards{grid-template-columns:repeat(2,1fr)}
+  .theme-options{grid-template-columns:1fr}
+  .flow-stats{grid-template-columns:1fr}
+  .search-results{width:100%}
+  .app{padding:12px 12px 64px}
+}
+@media (max-width:480px){
+  /* 窄屏指数卡单列堆叠：趋势图仍在右侧（略收窄保文字），不挤压不溢出 */
+  .idx-card{gap:10px;padding:12px}
+  .ic-trend{flex-basis:44%}
+  .idx-card .ic-name{font-size:14px}
+  .idx-card .ic-price{font-size:21px}
+  .idx-card .ic-range{font-size:11.5px}
+}
+@media (max-width:400px){
+  .map-card{width:84px;padding:4px 6px}
+  .map-card .mc-name{font-size:11px}
+  .map-card .mc-price{font-size:14px}
+  .map-card .mc-chg{font-size:11px}
+  .gauge-box{padding:14px}
+  .gauge-spark svg{width:92px;height:26px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
+  .market-enter{animation:none}
+}

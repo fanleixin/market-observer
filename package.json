@@ -1,0 +1,36 @@
+{
+	"name": "market-observer",
+	"private": true,
+	"description": "市场观察（Market Observer）：部署在 Cloudflare Workers 上的长桥 OpenAPI 股票看板（OAuth 2.0 + 手写 protobuf/WebSocket 行情，零运行时依赖）",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/your-username/market-observer.git"
+	},
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"check": "cf workers types && vp check",
+		"format": "vp fmt",
+		"test": "fail=0; for f in test/*.mjs; do echo \"== $f\"; node \"$f\" || fail=1; done; exit $fail",
+		"typecheck": "cf workers types && vp check --no-fmt --no-lint"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@cloudflare/vitest-plugin": "^1.8.3",
+		"cf": "^1.0.0",
+		"typescript": "^7.0.2",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vite-plus": "1.4.0",
+		"vitest": "5.0.5"
+	},
+	"overrides": {
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vitest": "5.0.5"
+	},
+	"engines": {
+		"node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+	}
+}
