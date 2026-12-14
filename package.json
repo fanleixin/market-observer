@@ -5,7 +5,7 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/your-username/market-observer.git"
+		"url": "https://github.com/fanleixin/market-observer.git"
 	},
 	"type": "module",
 	"scripts": {
